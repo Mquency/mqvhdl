@@ -1,29 +1,36 @@
-# ─── mqvhdl (v0.3.0) ─────────────────────────
+# ─── mqvhdl (v0.4.0) ─────────────────────────
 
 # Build cache (GHDL work library + cache metadata)
 .mqvhdl_modules/
 
-# Generated outputs (waveforms, elaborated binaries)
+# Generated outputs
+# Includes elaborated binaries, regression logs/reports,
+# waveform captures, GTKWave sessions and signal profiles.
 build/
 
-# mqvhdl lock file (regenerated after every build)
+# mqvhdl lock file (regenerated after successful builds)
 mqvhdl.lock
+
 
 # ─── GHDL artifacts ──────────────────────────
 
-# Library/analysis files (incl. strays outside the cache)
+# Library and analysis files
 *.cf
 *.o
 
-# ─── Waveforms ───────────────────────────────
+
+# ─── Waveform captures ───────────────────────
 
 *.ghw
 *.vcd
 *.fst
 
+
 # ─── GTKWave ─────────────────────────────────
 
+# Saved waveform sessions
 *.gtkw
+
 
 # ─── Temporary files ─────────────────────────
 

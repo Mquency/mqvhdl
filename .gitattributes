@@ -1,5 +1,24 @@
-# Shell scripts must always keep LF — a CRLF shebang = "bad interpreter"
-mqvhdl    text eol=lf
-*.sh      text eol=lf
-*.md      text
-*.vhd     text
+# Default text detection keeps source files normalized in Git.
+* text=auto
+
+# ─── mqvhdl core ──────────────────────────────
+mqvhdl        text eol=lf
+*.sh          text eol=lf
+*.rb          text eol=lf
+PKGBUILD      text eol=lf
+.mqvhdl       text eol=lf
+mqvhdl.lock   text eol=lf
+
+# ─── Documentation ────────────────────────────
+*.md          text eol=lf
+LICENSE       text eol=lf
+
+# ─── VHDL and waveform metadata ───────────────
+*.vhd         text eol=lf
+*.vhdl        text eol=lf
+*.gtkw        text eol=lf
+*.opt         text eol=lf
+*.tsv         text eol=lf
+
+# Shell completion definitions must use LF.
+completions/* text eol=lf

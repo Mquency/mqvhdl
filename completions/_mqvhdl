@@ -1,0 +1,258 @@
+#compdef mqvhdl
+# Zsh completion for mqvhdl.
+# Install in a directory on fpath, for example ~/.local/share/zsh/site-functions.
+
+_mqvhdl_project_root() {
+  local dir="$PWD"
+  while [[ "$dir" != / ]]; do
+    if [[ -f "$dir/.mqvhdl" ]]; then
+      print -r -- "$dir"
+      return 0
+    fi
+    dir="${dir%/*}"
+    [[ -n "$dir" ]] || dir="/"
+  done
+  [[ -f /.mqvhdl ]] && { print -r -- /; return 0; }
+  return 1
+}
+
+_mqvhdl_config_value() {
+  local config="$1" key="$2"
+  awk -F= -v wanted="$key" '
+    {
+      line=$0
+      sub(/^[[:space:]]*/, "", line)
+      if (line ~ /^#/ || index(line, "=") == 0) next
+      name=line
+      sub(/=.*/, "", name)
+      gsub(/[[:space:]]/, "", name)
+      if (name != wanted) next
+      value=line
+      sub(/^[^=]*=/, "", value)
+      sub(/[[:space:]]*#.*/, "", value)
+      sub(/^[[:space:]]*/, "", value)
+      sub(/[[:space:]]*$/, "", value)
+    }
+    END { if (value != "") print value }
+  ' "$config" 2>/dev/null
+}
+
+_mqvhdl_project_dir() {
+  local key="$1" root value
+  root="$(_mqvhdl_project_root)" || return 1
+  value="$(_mqvhdl_config_value "$root/.mqvhdl" "$key")"
+  case "$key" in
+    source_dir) value="${value:-src}" ;;
+    testbench_dir) value="${value:-tb}" ;;
+  esac
+  if [[ "$value" == /* ]]; then
+    print -r -- "$value"
+  else
+    print -r -- "$root/$value"
+  fi
+}
+
+_mqvhdl_entities() {
+  local kind="${1:-tb}" dir file
+  case "$kind" in
+    tb) dir="$(_mqvhdl_project_dir testbench_dir)" || return 0 ;;
+    source) dir="$(_mqvhdl_project_dir source_dir)" || return 0 ;;
+    *) return 0 ;;
+  esac
+  [[ -d "$dir" ]] || return 0
+
+  local -a files
+  files=("$dir"/**/*.vhd(N.) "$dir"/**/*.vhdl(N.))
+  for file in "${files[@]}"; do
+    sed -E 's/--.*$//' "$file" 2>/dev/null \
+      | grep -Eio 'entity[[:space:]]+[a-z][a-z0-9_]*[[:space:]]+is' \
+      | awk '{ print $2 }'
+  done | LC_ALL=C sort -fu
+}
+
+_mqvhdl_wave_names() {
+  local root file name
+  root="$(_mqvhdl_project_root)" || return 0
+  [[ -d "$root/build/wave" ]] || return 0
+  print -r -- latest
+  local -a files
+  files=("$root/build/wave"/*.ghw(N.) "$root/build/wave"/*.vcd(N.) "$root/build/wave"/*.fst(N.))
+  for file in "${files[@]}"; do
+    name="${file:t:r}"
+    print -r -- "$name"
+  done
+}
+
+_mqvhdl_session_names() {
+  local root file
+  root="$(_mqvhdl_project_root)" || return 0
+  [[ -d "$root/build/wave/sessions" ]] || return 0
+  local -a files
+  files=("$root/build/wave/sessions"/*.gtkw(N.) "$root/build/wave/sessions"/**/*.gtkw(N.))
+  for file in "${files[@]}"; do
+    print -r -- "${file:t:r}"
+  done
+}
+
+_mqvhdl() {
+  local prev command sub sub2
+  local -a candidates
+  prev="${words[CURRENT-1]:-}"
+  command="${words[2]:-}"
+  sub="${words[3]:-}"
+  sub2="${words[4]:-}"
+
+  # Values for options that can appear at different positions.
+  case "$prev" in
+    --tb)
+      candidates=("${(@f)$(_mqvhdl_entities tb)}")
+      (( $#candidates )) && compadd -- "${candidates[@]}"
+      return
+      ;;
+    -t)
+      if [[ "$command" == init ]]; then
+        _files -/
+      else
+        candidates=("${(@f)$(_mqvhdl_entities tb)}")
+        (( $#candidates )) && compadd -- "${candidates[@]}"
+      fi
+      return
+      ;;
+    --format)
+      compadd -- ghw vcd fst
+      return
+      ;;
+    --assert-level)
+      compadd -- note warning error failure none
+      return
+      ;;
+    --std)
+      compadd -- 87 93 00 02 08 19
+      return
+      ;;
+    --source-dir|--testbench-dir|--dir)
+      _files -/
+      return
+      ;;
+    --file)
+      _files
+      return
+      ;;
+    --keep)
+      compadd -- 0 5 10 20 50 100
+      return
+      ;;
+    --session)
+      candidates=("${(@f)$(_mqvhdl_session_names)}")
+      (( $#candidates )) && compadd -- "${candidates[@]}"
+      return
+      ;;
+  esac
+
+  if (( CURRENT == 2 )); then
+    compadd -- init list build run test regress generate gen add wave clean help --help --version -v
+    return
+  fi
+
+  case "$command" in
+    init)
+      compadd -- -s --source-dir -t --testbench-dir --std -h --help
+      ;;
+    list|clean|help)
+      compadd -- -h --help
+      ;;
+    build)
+      compadd -- -t --tb -e --elaborate -a --analyze --all -h --help
+      ;;
+    run)
+      compadd -- -t --tb -o --output --format --stop-time --assert-level --generic --no-wave --no-open --open --no-wave-opt -g --ghw -h --help
+      ;;
+    test|regress)
+      compadd -- -t --tb --format --stop-time --assert-level --no-wave --fail-fast -h --help
+      ;;
+    generate|gen)
+      if (( CURRENT == 3 )); then
+        compadd -- entity architecture tb testbench package -h --help
+      elif (( CURRENT == 4 )) && [[ "$sub" == architecture || "$sub" == tb || "$sub" == testbench ]]; then
+        candidates=("${(@f)$(_mqvhdl_entities source)}")
+        (( $#candidates )) && compadd -- "${candidates[@]}"
+      else
+        compadd -- --port --generic --use --name --dir --file --append --duration --clock-period --no-clock --force -h --help
+      fi
+      ;;
+    add)
+      if (( CURRENT == 3 )); then
+        compadd -- signal process -h --help
+      elif (( CURRENT == 4 )); then
+        _files
+      elif [[ "$sub" == process ]]; then
+        compadd -- --name --sensitivity
+      fi
+      ;;
+    wave)
+      case "$sub" in
+        session|sessions)
+          if (( CURRENT == 4 )); then
+            compadd -- list create new remove rm -h --help
+          elif [[ "$sub2" == remove || "$sub2" == rm ]]; then
+            candidates=("${(@f)$(_mqvhdl_session_names)}")
+            (( $#candidates )) && compadd -- "${candidates[@]}"
+          elif [[ "$sub2" == create || "$sub2" == new ]]; then
+            if (( CURRENT == 5 )); then
+              candidates=("${(@f)$(_mqvhdl_wave_names)}")
+              compadd -- "${candidates[@]}" --name --signal --force --help
+            else
+              compadd -- --name --signal --force --help
+            fi
+          elif [[ "$sub2" == list || "$sub2" == ls ]]; then
+            compadd -- --help
+          fi
+          ;;
+        options|signals)
+          if (( CURRENT == 4 )); then
+            candidates=("${(@f)$(_mqvhdl_entities tb)}")
+            compadd -- "${candidates[@]}" --help
+          else
+            compadd -- --edit --reset --help
+          fi
+          ;;
+        open|view)
+          if (( CURRENT == 4 )); then
+            candidates=("${(@f)$(_mqvhdl_wave_names)}")
+            compadd -- "${candidates[@]}" --help
+          else
+            compadd -- --session --help
+          fi
+          ;;
+        info)
+          if (( CURRENT == 4 )); then
+            candidates=("${(@f)$(_mqvhdl_wave_names)}")
+            compadd -- "${candidates[@]}" --help
+          fi
+          ;;
+        compare|diff)
+          if (( CURRENT <= 5 )); then
+            candidates=("${(@f)$(_mqvhdl_wave_names)}")
+            compadd -- "${candidates[@]}"
+          else
+            compadd -- --separate --help
+          fi
+          ;;
+        prune|clean)
+          compadd -- --keep --yes -y -h --help
+          ;;
+        list|ls)
+          compadd -- --help
+          ;;
+        help|-h|--help|'')
+          compadd -- list ls open view info compare diff session sessions options signals prune clean help -h --help
+          ;;
+        *)
+          compadd -- list open info compare session options prune help
+          ;;
+      esac
+      ;;
+  esac
+}
+
+_mqvhdl "$@"

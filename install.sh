@@ -36,6 +36,8 @@ UNINSTALL=0
 NO_CHECK_DEPS=0
 SUDO=""
 TMP_FILE=""
+COMPLETION_TMP_DIR=""
+SOURCE_REF=""
 
 # ─────────────────────────────────────────────
 # Output helpers
@@ -78,7 +80,7 @@ Options:
                       (default: latest GitHub release, falling back to HEAD)
   --add-path          Add the install bin directory to your shell rc file
                       when it is not already on PATH
-  --uninstall         Remove mqvhdl from the known install locations
+  --uninstall         Remove mqvhdl and its installed shell completions
   --no-check-deps     Skip the advisory dependency checks
   --sha256 <hex>      Verify the downloaded file against this SHA-256
   -h, --help          Show this help
@@ -91,13 +93,13 @@ Environment overrides:
 
 Remote one-liners:
   curl -fsSL https://raw.githubusercontent.com/mquency/mqvhdl/HEAD/install.sh | bash -s --
-  curl -fsSL https://raw.githubusercontent.com/mquency/mqvhdl/HEAD/install.sh | bash -s -- --ref v0.3.0
+  curl -fsSL https://raw.githubusercontent.com/mquency/mqvhdl/HEAD/install.sh | bash -s -- --ref v0.4.0
 
 From a local clone:
   git clone https://github.com/mquency/mqvhdl && cd mqvhdl && ./install.sh
 
 Upgrade:    run this installer again (it overwrites the old file)
-Uninstall:  ./install.sh --uninstall   (or simply delete the installed file)
+Uninstall:  ./install.sh --uninstall   (also removes installed shell completions)
 HELP
 }
 
@@ -127,6 +129,32 @@ done
 
 BIN_DIR="$PREFIX/bin"
 TARGET="$BIN_DIR/mqvhdl"
+SHARE_DIR="$PREFIX/share"
+BASH_COMPLETION_BASE="$SHARE_DIR/bash-completion"
+if [[ "$PREFIX" == "$HOME/.local" ]]; then
+  SHARE_DIR="${XDG_DATA_HOME:-$HOME/.local/share}"
+  if [[ -n "${BASH_COMPLETION_USER_DIR:-}" ]]; then
+    BASH_COMPLETION_BASE="${BASH_COMPLETION_USER_DIR%%:*}"
+  else
+    BASH_COMPLETION_BASE="$SHARE_DIR/bash-completion"
+  fi
+else
+  BASH_COMPLETION_BASE="$SHARE_DIR/bash-completion"
+fi
+BASH_COMPLETION_TARGET="$BASH_COMPLETION_BASE/completions/mqvhdl"
+ZSH_COMPLETION_TARGET="$SHARE_DIR/zsh/site-functions/_mqvhdl"
+if [[ "$PREFIX" == "/usr/local" ]]; then
+  case "$(uname -s)" in
+    Darwin)
+      BASH_COMPLETION_TARGET="/usr/local/etc/bash_completion.d/mqvhdl"
+      ZSH_COMPLETION_TARGET="/usr/local/share/zsh/site-functions/_mqvhdl"
+      ;;
+    Linux)
+      BASH_COMPLETION_TARGET="/usr/share/bash-completion/completions/mqvhdl"
+      ZSH_COMPLETION_TARGET="/usr/share/zsh/site-functions/_mqvhdl"
+      ;;
+  esac
+fi
 
 # ─────────────────────────────────────────────
 # Detect how the installer itself was invoked
@@ -148,17 +176,27 @@ fi
 
 do_uninstall() {
   local removed=0 t
-  for t in "$TARGET" "$HOME/.local/bin/mqvhdl" "/usr/local/bin/mqvhdl"; do
-    if [[ -e "$t" ]]; then
-      if rm -f "$t" 2>/dev/null; then
-        success "Removed $t"
-        removed=1
-      elif command_exists sudo && sudo rm -f "$t" 2>/dev/null; then
-        success "Removed $t (via sudo)"
-        removed=1
-      else
-        warn "Could not remove $t (permissions?)"
-      fi
+  local -a targets=(
+    "$TARGET"
+    "$BASH_COMPLETION_TARGET"
+    "$ZSH_COMPLETION_TARGET"
+    "$HOME/.local/bin/mqvhdl"
+    "$HOME/.local/share/bash-completion/completions/mqvhdl"
+    "$HOME/.local/share/zsh/site-functions/_mqvhdl"
+    "/usr/local/bin/mqvhdl"
+    "/usr/local/share/bash-completion/completions/mqvhdl"
+    "/usr/local/share/zsh/site-functions/_mqvhdl"
+  )
+  for t in "${targets[@]}"; do
+    [[ -e "$t" ]] || continue
+    if rm -f "$t" 2>/dev/null; then
+      success "Removed $t"
+      removed=1
+    elif command_exists sudo && sudo rm -f "$t" 2>/dev/null; then
+      success "Removed $t (via sudo)"
+      removed=1
+    else
+      warn "Could not remove $t (permissions?)"
     fi
   done
   if (( removed == 0 )); then
@@ -203,12 +241,12 @@ find_good_bash_on_macos() {
 }
 
 pkg_hint() {
-  if command_exists apt-get; then hint "sudo apt install ghdl gtkwave"
-  elif command_exists dnf; then hint "sudo dnf install ghdl gtkwave"
-  elif command_exists pacman; then hint "sudo pacman -S ghdl gtkwave"
-  elif command_exists zypper; then hint "sudo zypper install ghdl gtkwave"
-  elif command_exists apk; then hint "apk add ghdl gtkwave"
-  elif command_exists brew; then hint "brew install ghdl gtkwave"
+  if command_exists apt-get; then hint "sudo apt install ghdl gtkwave python3"
+  elif command_exists dnf; then hint "sudo dnf install ghdl gtkwave python3"
+  elif command_exists pacman; then hint "sudo pacman -S ghdl gtkwave python"
+  elif command_exists zypper; then hint "sudo zypper install ghdl gtkwave python3"
+  elif command_exists apk; then hint "apk add ghdl gtkwave bash python3"
+  elif command_exists brew; then hint "brew install ghdl gtkwave bash python"
   else hint "See https://github.com/ghdl/ghdl and https://gtkwave.sourceforge.net/"
   fi
 }
@@ -253,6 +291,23 @@ check_deps() {
       warn "$c not found (mqvhdl needs it at runtime)."
     fi
   done
+
+  # Python is needed only by the v0.4.0 code-generation helpers.
+  # Keep installation possible without it so the core build/run workflow
+  # remains usable; the warning makes the affected commands clear.
+  if command_exists python3; then
+    success "python3 found (code generation available)"
+  else
+    warn "python3 not found (needed for 'mqvhdl generate' and 'mqvhdl add')."
+    missing=1
+  fi
+
+  # TwinWave is optional and is used only for synchronized waveform comparison.
+  if command_exists twinwave; then
+    success "twinwave found (wave comparison available)"
+  else
+    warn "twinwave not found (optional; needed only for 'mqvhdl wave compare')."
+  fi
 
   if (( missing )); then
     echo
@@ -318,6 +373,7 @@ get_source() {
       warn "Ignoring --ref / MQVHDL_VERSION: installing from the local checkout."
     fi
     SRC_FILE="$f"
+    SOURCE_REF="local"
     info "Source: local checkout ($f)"
   else
     if ! command_exists curl && ! command_exists wget; then
@@ -325,9 +381,10 @@ get_source() {
     fi
     local effective url
     effective="$(resolve_ref)"
+    SOURCE_REF="$effective"
     url="https://raw.githubusercontent.com/$REPO/$effective/mqvhdl"
     TMP_FILE="$(mktemp)"
-    trap 'rm -f "$TMP_FILE"' EXIT
+    trap '[[ -z "${TMP_FILE:-}" ]] || rm -f "$TMP_FILE"; [[ -z "${COMPLETION_TMP_DIR:-}" ]] || rm -rf "$COMPLETION_TMP_DIR"' EXIT
     info "Downloading mqvhdl (ref: $effective) from github.com/$REPO"
     if ! fetch "$url" "$TMP_FILE"; then
       die "Download failed: $url"
@@ -397,6 +454,72 @@ install_binary() {
 
   $SUDO cp -f "$SRC_FILE" "$TARGET"
   $SUDO chmod 0755 "$TARGET"
+}
+
+# ─────────────────────────────────────────────
+# Shell completions (optional repository assets)
+# ─────────────────────────────────────────────
+
+completion_source() {  # completion_source <filename>
+  local name="$1" source
+  if [[ "$SOURCE_MODE" == "local" ]]; then
+    source="$SCRIPT_DIR/completions/$name"
+    [[ -f "$source" ]] || return 1
+    printf '%s\n' "$source"
+    return 0
+  fi
+
+  [[ -n "$COMPLETION_TMP_DIR" ]] || COMPLETION_TMP_DIR="$(mktemp -d)"
+  source="$COMPLETION_TMP_DIR/$name"
+  [[ -s "$source" ]] && { printf '%s\n' "$source"; return 0; }
+  if fetch "https://raw.githubusercontent.com/$REPO/$SOURCE_REF/completions/$name" "$source"; then
+    printf '%s\n' "$source"
+  else
+    rm -f "$source"
+    return 1
+  fi
+}
+
+install_optional_file() {  # install_optional_file <source> <target> <label>
+  local source="$1" target="$2" label="$3" directory
+  directory="${target%/*}"
+  if ! { mkdir -p "$directory" 2>/dev/null && [[ -w "$directory" ]]; }; then
+    if command_exists sudo; then
+      SUDO="sudo"
+      if ! $SUDO mkdir -p "$directory"; then
+        warn "Could not create $directory; skipping $label."
+        return 0
+      fi
+    else
+      warn "Cannot write $directory; skipping $label."
+      return 0
+    fi
+  fi
+
+  if [[ -n "$SUDO" ]]; then
+    $SUDO install -m 0644 "$source" "$target"
+  else
+    install -m 0644 "$source" "$target"
+  fi
+  success "$label installed: $target"
+}
+
+install_completions() {
+  local bash_source="" zsh_source=""
+  if [[ "$SOURCE_MODE" == "download" && -z "$COMPLETION_TMP_DIR" ]]; then
+    COMPLETION_TMP_DIR="$(mktemp -d)"
+  fi
+  if bash_source="$(completion_source mqvhdl.bash)"; then
+    install_optional_file "$bash_source" "$BASH_COMPLETION_TARGET" "Bash completion"
+  else
+    warn "Bash completion source not found; skipping."
+  fi
+
+  if zsh_source="$(completion_source _mqvhdl)"; then
+    install_optional_file "$zsh_source" "$ZSH_COMPLETION_TARGET" "Zsh completion"
+  else
+    warn "Zsh completion source not found; skipping."
+  fi
 }
 
 # ─────────────────────────────────────────────
@@ -480,6 +603,8 @@ final_notes() {
   fi
   echo
   hint "Getting started : mqvhdl init   (then mqvhdl help)"
+  hint "Bash completion : installed in $BASH_COMPLETION_TARGET (requires bash-completion)"
+  hint "Zsh completion  : add '${ZSH_COMPLETION_TARGET%/*}' to fpath before compinit if needed"
   hint "Upgrade         : re-run this installer (optionally with --ref <tag>)"
   hint "Uninstall       : this installer with --uninstall, or delete the file above"
   echo
@@ -503,6 +628,7 @@ main() {
   get_source
   validate_source
   install_binary
+  install_completions
   if [[ -n "$TMP_FILE" ]]; then rm -f "$TMP_FILE"; TMP_FILE=""; fi
   ensure_path
   final_notes

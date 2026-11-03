@@ -1,22 +1,24 @@
 # mqvhdl
 
-A lightweight VHDL project workflow tool built around [GHDL](https://github.com/ghdl/ghdl) and [GTKWave](https://gtkwave.sourceforge.net/).
+A lightweight VHDL development workflow built around [GHDL](https://github.com/ghdl/ghdl) and [GTKWave](https://gtkwave.sourceforge.net/).
 
-`mqvhdl` provides a simple project structure and command-line workflow for discovering, building, simulating, and viewing VHDL designs.
+`mqvhdl` provides project initialization, dependency-aware builds, simulation, HDL code generation, automated regression runs, and waveform management from the command line.
 
-Builds are **dependency-ordered** and **cached**: only the files a testbench actually needs are analyzed, and only when something changed.
+Builds are **dependency-ordered** and **cached**: only the files a testbench actually needs are analyzed, and only when something changed. Version 0.4.0 adds design-unit generators, DUT-aware testbench scaffolding, regression automation, and a managed waveform library.
 
 ## Status
 
 Early development.
 
-Current release: **v0.3.0**
+Current release: **v0.4.0**
 
 ## Requirements
 
 * Bash 4.2 or newer
 * GHDL
-* GTKWave (needed for `mqvhdl run` waveform viewing)
+* Python 3 (used by the `generate` and `add` commands)
+* GTKWave (for waveform viewing)
+* `twinwave` (optional; used by `mqvhdl wave compare`, usually shipped with GTKWave)
 * `sha256sum` or `shasum` (used by the build cache)
 
 ## Installation
@@ -29,18 +31,20 @@ Current release: **v0.3.0**
 
 | Platform | Command |
 | --- | --- |
-| Debian / Ubuntu | `sudo apt install ghdl gtkwave` |
-| Fedora | `sudo dnf install ghdl gtkwave` |
-| Arch Linux | `sudo pacman -S ghdl gtkwave` |
-| openSUSE | `sudo zypper install ghdl gtkwave` |
-| Alpine | `apk add ghdl gtkwave bash` |
-| macOS (Homebrew) | `brew install ghdl gtkwave bash` |
+| Debian / Ubuntu | `sudo apt install ghdl gtkwave python3` |
+| Fedora | `sudo dnf install ghdl gtkwave python3` |
+| Arch Linux | `sudo pacman -S ghdl gtkwave python` |
+| openSUSE | `sudo zypper install ghdl gtkwave python3` |
+| Alpine | `apk add ghdl gtkwave bash python3` |
+| macOS (Homebrew) | `brew install ghdl gtkwave bash python` |
 
 Notes:
 
 * **macOS** ships `/bin/bash` 3.2, but `mqvhdl` requires Bash ≥ 4.2 — install `bash` with Homebrew (included above) and make sure Homebrew's `bin` directory precedes `/bin` in `PATH`.
 * `sha256sum` or `shasum` is required by the build cache; both are present on virtually every system.
-* GTKWave is only needed for the automatic waveform viewer in `mqvhdl run` — `mqvhdl run --no-wave` works without it.
+* GTKWave is needed to open waveform captures. You can still simulate and create captures without opening GTKWave by using `mqvhdl run --no-open` (or setting `wave_open=no`). `mqvhdl run --no-wave` disables waveform generation entirely.
+* Python 3 is only needed for `mqvhdl generate` and `mqvhdl add`.
+* `twinwave` is only needed for synchronized waveform comparison.
 
 ### 2. Install mqvhdl
 
@@ -50,12 +54,12 @@ Notes:
 curl -fsSL https://raw.githubusercontent.com/mquency/mqvhdl/HEAD/install.sh | bash
 ```
 
-The installer downloads the latest release, sanity-checks it (shebang + Bash syntax) before installing anything, installs `mqvhdl` to `~/.local/bin/mqvhdl` (user install, no root required), checks that GHDL, GTKWave and a recent enough Bash are available, and warns you if the install directory is not on `PATH`.
+The installer downloads the latest release, sanity-checks it (shebang + Bash syntax) before installing anything, installs `mqvhdl` to `~/.local/bin/mqvhdl` (user install, no root required), installs the supplied Bash and Zsh completion definitions, checks runtime dependencies, and warns you if the install directory is not on `PATH`.
 
 Pin a specific release:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/mquency/mqvhdl/HEAD/install.sh | bash -s -- --ref v0.3.0
+curl -fsSL https://raw.githubusercontent.com/mquency/mqvhdl/HEAD/install.sh | bash -s -- --ref v0.4.0
 ```
 
 **From a local clone**
@@ -92,7 +96,7 @@ install -Dm755 mqvhdl ~/.local/bin/mqvhdl
 | `--ref <ref>` | Install a specific tag or branch instead of the latest release |
 | `--add-path` | Add the install directory to your shell rc file when it is missing from `PATH` |
 | `--no-check-deps` | Skip the advisory dependency checks |
-| `--uninstall` | Remove the installed `mqvhdl` |
+| `--uninstall` | Remove `mqvhdl` and its installed shell completions |
 
 **Package managers**
 
@@ -100,6 +104,53 @@ Ready-to-use packaging files ship in the repository under `packaging/`:
 
 * **Arch Linux** — `packaging/PKGBUILD`: build and install with `makepkg -si`, or publish it to the AUR.
 * **macOS (Homebrew)** — `packaging/mqvhdl.rb`: install directly with `brew install ./packaging/mqvhdl.rb`, or host it in your own tap.
+
+### Shell completion
+
+mqvhdl includes Bash and Zsh completion definitions. They complete top-level commands, subcommands, options, VHDL standard and waveform-format values, and project-aware names such as testbenches, source entities, waveform captures, and GTKWave sessions.
+
+The installer places the completion files alongside the selected installation prefix:
+
+| Shell | Default user-install location |
+| --- | --- |
+| Bash | `~/.local/share/bash-completion/completions/mqvhdl` |
+| Zsh | `~/.local/share/zsh/site-functions/_mqvhdl` |
+
+**Bash**
+
+Install and enable the `bash-completion` package for your distribution. On Arch Linux:
+
+```bash
+sudo pacman -S bash-completion
+```
+
+Most distributions load the completion file automatically in interactive Bash shells. To test it immediately, you can source it manually:
+
+```bash
+source ~/.local/share/bash-completion/completions/mqvhdl
+```
+
+**Zsh**
+
+Add the user completion directory to `fpath` in `~/.zshrc`, before calling `compinit`:
+
+```zsh
+fpath=(~/.local/share/zsh/site-functions $fpath)
+autoload -Uz compinit && compinit
+```
+
+Restart the shell or reload the configuration. If Zsh has cached its completion index, rebuild it once:
+
+```zsh
+rm -f ~/.zcompdump
+compinit
+```
+
+For a custom `--prefix`, replace `~/.local/share` with `<prefix>/share`. System package managers install completions into their standard completion directories. For Homebrew, run `brew completions link` if the new definitions are not yet linked into the active shell completion directories. The installer also removes its completion files when run with `--uninstall`.
+
+**Manual installation**
+
+If you installed only the `mqvhdl` executable manually, copy or source the files from `completions/` yourself. For Bash, source `completions/mqvhdl.bash`; for Zsh, install `completions/_mqvhdl` into a directory on `fpath`.
 
 ### 3. Make sure the install directory is on `PATH`
 
@@ -115,7 +166,7 @@ zsh users: append the same line to `~/.zshrc` instead. The installer detects thi
 ### 4. Verify
 
 ```bash
-mqvhdl --version      # → mqvhdl 0.3.0
+mqvhdl --version      # → mqvhdl 0.4.0
 mqvhdl help
 ghdl --version        # GHDL itself, as mqvhdl will use it
 ```
@@ -165,7 +216,7 @@ project/
     └── *.vhd
 ```
 
-After the first build, two generated trees and a lock file are added:
+As you build and simulate, generated output trees and a lock file are added:
 
 ```text
 project/
@@ -180,12 +231,20 @@ project/
 │   └── ghdl/        GHDL working library
 └── build/
     ├── bin/         elaborated testbench binaries (compiled backends)
-    └── wave/        *.ghw waveforms
+    ├── logs/        individual regression logs
+    ├── regression/  last regression summary (TSV)
+    └── wave/
+        ├── *.ghw / *.vcd / *.fst  waveform captures
+        ├── index.tsv              capture metadata index
+        ├── options/               GHDL signal-selection profiles
+        └── sessions/              GTKWave .gtkw sessions
 ```
 
 * `.mqvhdl_modules/` — the build cache (safe to delete; it is rebuilt on demand)
 * `build/` — generated outputs
 * `mqvhdl.lock` — lock file describing the last successful build
+* `build/logs/` and `build/regression/` — test logs and the most recent batch report
+* `build/wave/` — captures, capture index, signal-selection profiles, and GTKWave sessions
 
 ## Configuration
 
@@ -207,9 +266,18 @@ relaxed=no
 
 # Give priority to explicit component binding
 fexplicit=no
+
+# Waveform format: ghw (full VHDL types), vcd, or fst
+wave_format=ghw
+
+# Open GTKWave after a successful simulation: yes / no
+wave_open=yes
+
+# Retain the newest N captures; 0 disables automatic pruning
+wave_keep=20
 ```
 
-| Key | Values | Default | GHDL flag |
+| Key | Values | Default | Effect / GHDL flag |
 | --- | --- | --- | --- |
 | `source_dir` | any path | `src` | — |
 | `testbench_dir` | any path | `tb` | — |
@@ -217,10 +285,15 @@ fexplicit=no
 | `ieee` | `standard` `synopsys` `none` | `standard` | `--ieee=...` |
 | `relaxed` | `yes` / `no` | `no` | `--relaxed-rules` |
 | `fexplicit` | `yes` / `no` | `no` | `-fexplicit` |
+| `wave_format` | `ghw` / `vcd` / `fst` | `ghw` | Selects the default waveform format |
+| `wave_open` | `yes` / `no` | `yes` | Opens GTKWave after a successful simulation |
+| `wave_keep` | non-negative integer | `20` | Number of newest captures to retain; `0` disables automatic pruning |
 
-Unknown keys produce a warning; invalid values are an error. Changing any of `std`, `ieee`, `relaxed`, or `fexplicit` — or upgrading GHDL — invalidates the build cache and triggers a rebuild.
+Unknown keys produce a warning; invalid values are an error. Changing any of `std`, `ieee`, `relaxed`, or `fexplicit` — or upgrading GHDL — invalidates the build cache and triggers a rebuild. The waveform settings control capture and viewer behavior, not VHDL analysis.
 
 All commands locate the project root by searching for `.mqvhdl` in the current directory and its parents, so they can be run from anywhere inside the project.
+
+Existing v0.3.0 projects remain compatible. The new waveform configuration keys (`wave_format`, `wave_open`, and `wave_keep`) receive defaults when they are absent; no manual project migration is required.
 
 ## Commands
 
@@ -301,6 +374,74 @@ A typical build run:
 ✓ Analyzed 2, reused 1 (3 files).
 ```
 
+### Generate design units and testbenches (v0.4.0)
+
+The `generate` command creates common VHDL boilerplate in the configured source or testbench directory. Generated files are not overwritten unless `--force` is supplied.
+
+Generate an entity with ports and generics:
+
+```bash
+mqvhdl generate entity counter \
+  --generic WIDTH:positive:8 \
+  --port clk:in:std_logic \
+  --port rst_n:in:std_logic \
+  --port en:in:std_logic \
+  --port 'q:out:std_logic_vector(WIDTH-1 downto 0)'
+```
+
+Generate an architecture in a separate file (`src/counter_rtl.vhd` by default), or append it to the entity's source file:
+
+```bash
+mqvhdl generate architecture counter --name rtl
+mqvhdl generate architecture counter --name rtl --append
+```
+
+Generate a package specification and body:
+
+```bash
+mqvhdl generate package counter_types
+```
+
+The `--dir` option changes the output directory. For architecture generation, `--file` can be used to locate the entity in a specific source file. `--use` adds a library, use, or context clause to a generated entity. See `mqvhdl generate --help` for all options.
+
+#### DUT-aware testbench generation
+
+`generate tb` reads an entity's generic and port declarations and creates a testbench scaffold with matching signals, a DUT instance, generic/port maps, and starter stimulus where the port type is recognized:
+
+```bash
+mqvhdl generate tb counter --clock-period 20ns --duration 2us
+mqvhdl build --tb counter_tb
+mqvhdl run --tb counter_tb
+```
+
+For example, when `src/and_gate.vhd` already declares an `and_gate` entity, create and run its starter testbench with:
+
+```bash
+mqvhdl generate tb and_gate --duration 40ns
+mqvhdl build --tb and_gate_tb
+mqvhdl run --tb and_gate_tb
+```
+
+This creates `tb/and_gate_tb.vhd` by default. It maps the DUT ports and provides starter input stimulus. Extend that stimulus to cover all four AND-gate input combinations (`00`, `01`, `10`, and `11`) and add assertions for the expected output; the generator does not infer the DUT's truth table.
+
+Common clock port names are detected and receive a clock driver. Common reset names receive a simple reset-release driver. Generic values can be overridden during generation with `--generic NAME=VALUE`; `--no-clock` disables automatic clock generation, and `--name` changes the generated testbench entity name.
+
+**Important:** a generated testbench is a starting scaffold, not a complete self-checking testbench. Add directed test vectors and expected-output assertions yourself. The generator does not infer the correct behavior of your DUT. Custom enumeration or record inputs may be left as TODOs, and unconstrained array ports are rejected because a testbench signal needs a known range. Review the generated VHDL and let GHDL validate it.
+
+### Add signals and processes to a generated architecture
+
+`mqvhdl add` inserts declarations and process templates into the managed regions of an architecture created by `mqvhdl generate architecture`:
+
+```bash
+mqvhdl add signal src/counter_rtl.vhd \
+  "count : unsigned(7 downto 0) := (others => '0')"
+
+mqvhdl add process src/counter_rtl.vhd \
+  --name counting --sensitivity clk,rst_n
+```
+
+The generated process contains a TODO body for you to implement. The target file must contain the managed markers created by `generate architecture`. See `mqvhdl add --help` for syntax.
+
 ### Run
 
 Run a specific testbench:
@@ -317,10 +458,24 @@ mqvhdl run --tb and_gate_tb --output and_gate
 
 Waveforms are written to `build/wave/<name>.ghw`, and GTKWave is opened automatically when a display is available.
 
-Run without waveform or GTKWave:
+Run without generating a waveform:
 
 ```bash
 mqvhdl run --tb and_gate_tb --no-wave
+```
+
+Generate a VCD or FST capture, choose a stop time, or keep the capture without opening GTKWave:
+
+```bash
+mqvhdl run --tb and_gate_tb --format vcd
+mqvhdl run --tb and_gate_tb --format fst --stop-time 2us
+mqvhdl run --tb and_gate_tb --no-open
+```
+
+Override a testbench generic at simulation time:
+
+```bash
+mqvhdl run --tb counter_tb --generic WIDTH=16
 ```
 
 **Testbench selection**
@@ -348,7 +503,85 @@ Select testbench [1-2]:
 | `-t`, `--tb <entity>` | Testbench entity to run |
 | `-o`, `--output <name>` | Waveform name (default: testbench name) |
 | `--no-wave` | No waveform, no GTKWave |
-| `-g`, `--ghw` | Generate a GHW waveform (default) |
+| `--format <ghw|vcd|fst>` | Select waveform format (default: `.mqvhdl` `wave_format`) |
+| `--stop-time <time>` | Stop simulation after a time such as `500ns` or `2us` |
+| `--assert-level <level>` | GHDL assertion threshold: `note`, `warning`, `error`, `failure`, or `none` |
+| `--generic NAME=VALUE` | Override a testbench generic |
+| `--no-open` / `--open` | Do not open / force opening GTKWave |
+| `--no-wave-opt` | Do not use or create the saved GHDL signal-selection profile |
+| `-g`, `--ghw` | Shorthand for `--format ghw` |
+
+### Automated regression (`test` / `regress`)
+
+Run each testbench in the configured testbench directory and collect a summary:
+
+```bash
+mqvhdl test
+```
+
+Run only one testbench or customize the batch run:
+
+```bash
+mqvhdl test --tb counter_tb
+mqvhdl test --format fst --stop-time 5us --assert-level error
+mqvhdl test --no-wave --fail-fast
+```
+
+`mqvhdl regress` is an alias for `mqvhdl test`. Each testbench gets an individual log under `build/logs/`; the latest tab-separated report is written to `build/regression/last.tsv`. The command exits with a failure status if any testbench fails. Batch runs do not open a GTKWave window for every testbench.
+
+### Waveform management
+
+Version 0.4.0 adds a project-local waveform library. GHW is the default and preserves richer VHDL type information; VCD and FST are also supported.
+
+List captures, inspect metadata, or open a capture:
+
+```bash
+mqvhdl wave list
+mqvhdl wave info latest
+mqvhdl wave open latest
+```
+
+Create a reusable GTKWave session with an initial set of signals:
+
+```bash
+mqvhdl wave session create latest --name counter-debug \
+  --signal counter_tb.dut_i.s_clk \
+  --signal 'counter_tb.dut_i.s_q[7:0]'
+
+mqvhdl wave open latest --session counter-debug
+mqvhdl wave session list
+mqvhdl wave session remove counter-debug
+```
+
+A `.gtkw` session stores GTKWave's signal list and, after it is saved from GTKWave, can preserve radix choices, groups, aliases, markers, and layout/zoom state. To persist layout changes made in the GUI, use **File → Write Save File** in GTKWave. `mqvhdl` creates the starter session; GTKWave remains the layout editor.
+
+GHDL signal-selection profiles are created on the first simulation run at `build/wave/options/<testbench>.opt`. They control which hierarchical signals are recorded on subsequent runs and can be viewed, edited, or reset:
+
+```bash
+mqvhdl wave options counter_tb
+mqvhdl wave options counter_tb --edit
+mqvhdl wave options counter_tb --reset
+```
+
+GHDL accepts hierarchical paths and wildcard selectors in these profiles. Consult the GHDL manual for the exact syntax supported by your installed version.
+
+Compare two waveform captures with synchronized time and horizontal zoom using GTKWave's TwinWave viewer:
+
+```bash
+mqvhdl wave compare baseline final
+mqvhdl wave compare baseline final --separate
+```
+
+This is a synchronized visual comparison, **not** an automated semantic waveform-diff or assertion engine. The `twinwave` executable and a graphical desktop session are required.
+
+Preview capture cleanup, then confirm deletion:
+
+```bash
+mqvhdl wave prune --keep 10        # preview only
+mqvhdl wave prune --keep 10 --yes  # remove older captures
+```
+
+The `wave_keep` configuration key automatically retains the newest N captures after each successful capture; set it to `0` to disable automatic pruning. Waveform captures are indexed in `build/wave/index.tsv`.
 
 ### Clean
 
@@ -382,6 +615,7 @@ Output is colored when attached to a terminal; set `NO_COLOR` to disable it.
 From this graph:
 
 * Files are analyzed in dependency order, so chained dependencies (`and_gate_tb → top_level → mid_level → and_gate`) always work.
+* Entity declarations are analyzed before their architectures, and package declarations before their package bodies, including when those units are split across files.
 * Architectures and package bodies that live in separate files from their entity/package are pulled into the build automatically.
 * Circular dependencies are detected and reported as a path.
 * Only the `work` library is resolved; references to other libraries are left to GHDL.
@@ -432,7 +666,7 @@ mqvhdl build
 mqvhdl run --tb and_gate_tb
 ```
 
-The waveform is written to `build/wave/and_gate_tb.ghw` and opened with GTKWave (it can also be opened manually with `gtkwave build/wave/and_gate_tb.ghw`).
+The waveform is written to `build/wave/and_gate_tb.ghw` and opened with GTKWave (it can also be opened manually with `gtkwave build/wave/and_gate_tb.ghw`). In v0.4.0, the capture is also registered in the waveform index and can be managed with `mqvhdl wave list`.
 
 Even if the testbench sits on top of a chain of design units — `and_gate_tb → top_level → mid_level → and_gate` — `mqvhdl build` analyzes them in the correct order, and a second run rebuilds only the files that actually changed.
 
@@ -445,6 +679,7 @@ Current releases:
 * `v0.1.0` — Initial GHDL/GTKWave workflow
 * `v0.2.0` — Project initialization, configuration, entity discovery, and project-aware build/run workflow
 * `v0.3.0` — Dependency-ordered minimal builds, content-hash build cache, `build/` output tree, `mqvhdl.lock`, extended configuration, interactive testbench selection, colored output, and command timing
+* `v0.4.0` — HDL code generators, DUT-aware testbench scaffolding, architecture helpers, automated regression runs, GHW/VCD/FST capture formats, waveform indexing and retention, GHDL signal-selection profiles, reusable GTKWave sessions, TwinWave comparison, and Bash/Zsh tab completion
 
 ## License
 

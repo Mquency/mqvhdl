@@ -1,0 +1,28 @@
+# mqvhdl project configuration — see 'mqvhdl help'
+
+# Directories (relative to the project root)
+source_dir=src
+testbench_dir=tb
+
+# VHDL standard: 87 93 00 02 08 19
+# Changing this invalidates the whole build cache.
+std=93
+
+# IEEE library: standard | synopsys
+# 'synopsys' adds --ieee=synopsys (std_logic_arith, std_logic_unsigned, ...)
+ieee=standard
+
+# Relax LRM rules (--relaxed-rules): yes | no
+relaxed=no
+
+# Give priority to explicit component binding (-fexplicit): yes | no
+fexplicit=no
+
+# Waveform output: ghw (full VHDL types), vcd, or fst (compact)
+wave_format=ghw
+
+# Open GTKWave automatically after a simulation: yes | no
+wave_open=yes
+
+# Keep the newest N waveform captures (0 disables automatic pruning)
+wave_keep=20

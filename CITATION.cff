@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: >-
+  If you use mqvhdl in academic work, research, teaching material, or a
+  publication, please cite this software using the metadata below.
+type: software
+title: "mqvhdl: A lightweight VHDL project workflow tool"
+authors:
+  - name: Mquency
+version: 0.4.0
+license: MIT
+url: https://github.com/mquency/mqvhdl
+repository-code: https://github.com/mquency/mqvhdl
+keywords:
+  - VHDL
+  - GHDL
+  - GTKWave
+  - hardware description language
+  - simulation
+  - command-line tools
+abstract: >-
+  mqvhdl is a Bash-based VHDL project workflow tool built around GHDL and
+  GTKWave. It provides dependency-aware builds with caching, simulation,
+  design-unit and testbench scaffolding, batch regression runs, and waveform
+  capture and session management.

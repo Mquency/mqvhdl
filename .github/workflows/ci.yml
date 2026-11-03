@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - 'v*'
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Shell and packaging checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Install quality tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes shellcheck ruby zsh
+
+      - name: Check Bash syntax
+        run: |
+          bash -n mqvhdl
+          bash -n install.sh
+          bash -n packaging/PKGBUILD
+          bash -n tests/ci-smoke.sh
+          bash -n completions/mqvhdl.bash
+          bash -n tests/completion-smoke.sh
+          zsh -n completions/_mqvhdl
+
+      - name: Run ShellCheck
+        run: shellcheck --severity=error mqvhdl install.sh completions/mqvhdl.bash tests/ci-smoke.sh tests/completion-smoke.sh
+
+      - name: Check Homebrew formula syntax
+        run: ruby -c packaging/mqvhdl.rb
+
+      - name: Test Bash completion
+        run: bash tests/completion-smoke.sh
+
+      - name: Check release version consistency
+        run: |
+          test "$(./mqvhdl --version)" = "mqvhdl 0.4.0"
+          grep -Fqx 'pkgver=0.4.0' packaging/PKGBUILD
+          grep -Fq 'v0.4.0.tar.gz' packaging/mqvhdl.rb
+
+  integration:
+    name: GHDL integration tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Install simulation dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes ghdl python3
+
+      - name: Run mqvhdl smoke tests
+        run: bash tests/ci-smoke.sh
