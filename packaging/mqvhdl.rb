@@ -2,7 +2,7 @@ class Mqvhdl < Formula
   desc "VHDL workflow with code generation, regression testing, and waveform management"
   homepage "https://github.com/mquency/mqvhdl"
   url "https://github.com/mquency/mqvhdl/releases/download/v0.5.0/mqvhdl-0.5.0.tar.gz"
-  sha256 "9d6b85f77b5a461a66a50b37413996d15aed91fa2eb35291a294590e0020e7a5"
+  sha256 "81644064654efa27095d645b1d4c3b6637597e1be7a6624c248b2e6d7c679b1b"
   license "MIT"
 
   # mqvhdl needs bash >= 4.2; macOS /bin/bash is 3.2.
