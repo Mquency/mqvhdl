@@ -5,12 +5,14 @@ on:
     branches:
       - main
       - master
+      - develop
     tags:
       - 'v*'
   pull_request:
     branches:
       - main
       - master
+      - develop
   workflow_dispatch:
 
 permissions:
@@ -38,15 +40,22 @@ jobs:
       - name: Check Bash syntax
         run: |
           bash -n mqvhdl
+          bash -n libexec/mqvhdl/engine
+          for file in libexec/mqvhdl/modules/*.sh; do bash -n "$file"; done
           bash -n install.sh
           bash -n packaging/PKGBUILD
           bash -n tests/ci-smoke.sh
+          bash -n tests/v05-regression.sh
+          bash -n tests/installer-smoke.sh
           bash -n completions/mqvhdl.bash
           bash -n tests/completion-smoke.sh
           zsh -n completions/_mqvhdl
 
       - name: Run ShellCheck
-        run: shellcheck --severity=error mqvhdl install.sh completions/mqvhdl.bash tests/ci-smoke.sh tests/completion-smoke.sh
+        run: shellcheck --severity=error mqvhdl libexec/mqvhdl/engine libexec/mqvhdl/modules/*.sh install.sh completions/mqvhdl.bash tests/ci-smoke.sh tests/v05-regression.sh tests/installer-smoke.sh tests/completion-smoke.sh
+
+      - name: Check Python source
+        run: python3 -c 'from pathlib import Path; [compile(p.read_text(), str(p), "exec") for p in Path("tui").rglob("*.py")]'
 
       - name: Check Homebrew formula syntax
         run: ruby -c packaging/mqvhdl.rb
@@ -54,11 +63,17 @@ jobs:
       - name: Test Bash completion
         run: bash tests/completion-smoke.sh
 
+      - name: Test staged installer and uninstall
+        run: bash tests/installer-smoke.sh
+
       - name: Check release version consistency
         run: |
-          test "$(./mqvhdl --version)" = "mqvhdl 0.4.0"
-          grep -Fqx 'pkgver=0.4.0' packaging/PKGBUILD
-          grep -Fq 'v0.4.0.tar.gz' packaging/mqvhdl.rb
+          test "$(./mqvhdl --version)" = "mqvhdl 0.5.0"
+          grep -Fqx 'pkgver=0.5.0' packaging/PKGBUILD
+          grep -Fq 'mqvhdl-0.5.0.tar.gz' packaging/mqvhdl.rb
+          grep -Eq "sha256sums=\('[0-9a-f]{64}'\)" packaging/PKGBUILD
+          grep -Eq 'sha256 "[0-9a-f]{64}"' packaging/mqvhdl.rb
+          grep -Fqx 'version: 0.5.0' CITATION.cff
 
   integration:
     name: GHDL integration tests
@@ -76,3 +91,14 @@ jobs:
 
       - name: Run mqvhdl smoke tests
         run: bash tests/ci-smoke.sh
+
+      - name: Run v0.5.0 regression tests
+        run: bash tests/v05-regression.sh
+
+      - name: Run versioned v0.5.0 project
+        working-directory: versional_tests/v05-test
+        run: ../../mqvhdl test --no-wave --fail-fast
+
+      - name: Run maintained test project
+        working-directory: test-project
+        run: ../mqvhdl test --no-wave --fail-fast

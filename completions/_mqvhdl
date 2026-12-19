@@ -177,7 +177,7 @@ _mqvhdl() {
         candidates=("${(@f)$(_mqvhdl_entities source)}")
         (( $#candidates )) && compadd -- "${candidates[@]}"
       else
-        compadd -- --port --generic --use --name --dir --file --append --duration --clock-period --no-clock --force -h --help
+        compadd -- --port --ports --generic --use --name --dir --file --append --duration --clock-period --no-clock --force -h --help
       fi
       ;;
     add)

@@ -1,6 +1,6 @@
 # Maintainer: mquency <https://github.com/mquency>
 pkgname=mqvhdl
-pkgver=0.4.0
+pkgver=0.5.0
 pkgrel=1
 pkgdesc="VHDL workflow with code generation, regression testing, and waveform management"
 arch=('any')
@@ -9,15 +9,24 @@ license=('MIT')
 depends=('bash>=4.2' 'ghdl' 'gtkwave' 'python')
 optdepends=('bash-completion: Bash tab completion'
             'zsh: Zsh tab completion')
-source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-# Replace SKIP with the real archive checksum before publishing:
-#   curl -sL "$url/archive/refs/tags/v$pkgver.tar.gz" | sha256sum
-sha256sums=('SKIP')
+source=("$pkgname-$pkgver.tar.gz::$url/releases/download/v$pkgver/$pkgname-$pkgver.tar.gz")
+sha256sums=('9d6b85f77b5a461a66a50b37413996d15aed91fa2eb35291a294590e0020e7a5')
 
 package() {
+  local file
   cd "$pkgname-$pkgver"
-  install -Dm755 mqvhdl    "$pkgdir/usr/bin/mqvhdl"
+  install -Dm755 mqvhdl "$pkgdir/usr/bin/mqvhdl"
+  install -Dm755 libexec/mqvhdl/engine "$pkgdir/usr/lib/mqvhdl/engine"
+  install -d "$pkgdir/usr/lib/mqvhdl/modules"
+  cp -r libexec/mqvhdl/modules/. "$pkgdir/usr/lib/mqvhdl/modules/"
+  while IFS= read -r -d '' file; do
+    install -Dm644 "$file" "$pkgdir/usr/share/mqvhdl/$file"
+  done < <(find tui -type f -name '*.py' -print0)
+  install -Dm644 man/mqvhdl.1 "$pkgdir/usr/share/man/man1/mqvhdl.1"
   install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+  install -Dm644 CHANGELOG.md "$pkgdir/usr/share/doc/$pkgname/CHANGELOG.md"
+  install -d "$pkgdir/usr/share/doc/$pkgname/docs"
+  cp -r docs/. "$pkgdir/usr/share/doc/$pkgname/docs/"
   install -Dm644 LICENSE   "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   install -Dm644 completions/mqvhdl.bash \
     "$pkgdir/usr/share/bash-completion/completions/mqvhdl"

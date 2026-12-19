@@ -1,0 +1,11 @@
+title: mqvhdl documentation
+description: VHDL workflow, simulation and waveform management
+url: https://mquency.github.io
+baseurl: /mqvhdl
+theme: jekyll-theme-cayman
+markdown: kramdown
+plugins:
+  - jekyll-relative-links
+relative_links:
+  enabled: true
+  collections: true

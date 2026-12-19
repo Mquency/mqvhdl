@@ -1,0 +1,74 @@
+.TH MQVHDL 1 "December 2026" "mqvhdl 0.5.0" "User Commands"
+.SH NAME
+mqvhdl \- VHDL project workflow, simulation and waveform manager
+.SH SYNOPSIS
+.B mqvhdl
+.RI [ command ]
+.br
+.B mqvhdl
+.RI command " [options]"
+.SH DESCRIPTION
+mqvhdl provides project initialization, dependency-aware GHDL builds, simulation,
+VHDL code generation, regression testing and GTKWave waveform management.
+Invoking mqvhdl without arguments in an interactive terminal opens its keyboard-first TUI.
+The command-line interface remains available for scripts and direct workflows.
+.SH COMMANDS
+.TP
+.B init
+Initialize a project and write its .mqvhdl configuration.
+.TP
+.B list
+Show project configuration, design units, testbenches and dependency closures.
+.TP
+.B build
+Analyze the required dependency closure, using the content-hash cache.
+.TP
+.B run
+Build and simulate a testbench, optionally recording a waveform.
+.TP
+.B test, regress
+Run testbenches as a batch regression and write logs and a TSV report.
+.TP
+.B generate
+Generate entities, architectures, packages and DUT-aware testbench scaffolds.
+.TP
+.B add
+Insert signals and processes into generated architecture regions.
+.TP
+.B wave
+List, inspect, open, compare and manage waveform captures and GTKWave sessions.
+.TP
+.B clean
+Remove project caches, build outputs, lock files and stray GHDL artifacts.
+.SH GENERATOR PORT SYNTAX
+Use repeated --port options or one semicolon-separated --ports option:
+.PP
+.nf
+mqvhdl generate entity mux \
+  --ports 'a:in:std_logic;b:in:std_logic;y:out:std_logic'
+.fi
+.PP
+Each port uses name:mode:type[:default]. Duplicate names are rejected.
+.SH OPTIONS
+Every command and subcommand accepts -h or --help where applicable.
+Use mqvhdl --version to print the installed version.
+.SH FILES
+.TP
+.I .mqvhdl
+Project configuration.
+.TP
+.I .mqvhdl_modules/
+Content-hash build cache and GHDL work library.
+.TP
+.I build/
+Elaborated binaries, logs, regression reports and waveform captures.
+.TP
+.I mqvhdl.lock
+State of the last successful build.
+.SH REQUIREMENTS
+Bash 4.2 or newer, Python 3, GHDL, and sha256sum or shasum.
+GTKWave is required to open waveform captures; TwinWave is optional for comparison.
+.SH SEE ALSO
+ghdl(1), gtkwave(1)
+.SH AUTHOR
+mquency <https://github.com/Mquency>

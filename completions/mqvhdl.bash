@@ -207,7 +207,7 @@ _mqvhdl() {
         _mqvhdl_complete_words "$(_mqvhdl_entities source)" "$cur"
       else
         _mqvhdl_complete_words \
-          '--port --generic --use --name --dir --file --append --duration --clock-period --no-clock --force -h --help' \
+          '--port --ports --generic --use --name --dir --file --append --duration --clock-period --no-clock --force -h --help' \
           "$cur"
       fi
       ;;

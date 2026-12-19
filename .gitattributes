@@ -22,3 +22,8 @@ LICENSE       text eol=lf
 
 # Shell completion definitions must use LF.
 completions/* text eol=lf
+
+# Distribution source archives are published as release assets; package
+# manifests themselves stay in the repository and are not self-hashed.
+packaging export-ignore
+packaging/** export-ignore

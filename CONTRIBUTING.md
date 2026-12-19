@@ -22,7 +22,7 @@ and submit it for review.
 | --- | --- |
 | Bash 4.2 or newer | Running mqvhdl and its installer |
 | GHDL | Analyzing, elaborating, and simulating VHDL |
-| Python 3 | `mqvhdl generate` and `mqvhdl add` |
+| Python 3 | TUI and code-generation helpers |
 | `sha256sum` or `shasum` | Build-cache hashing |
 | ShellCheck | Shell static analysis |
 | Ruby | Checking the Homebrew formula syntax |
@@ -42,7 +42,7 @@ Install GTKWave separately when you want to inspect captures locally.
 ```bash
 git clone https://github.com/mquency/mqvhdl.git
 cd mqvhdl
-chmod +x mqvhdl install.sh tests/ci-smoke.sh
+chmod +x mqvhdl install.sh tests/ci-smoke.sh tests/v05-regression.sh tests/installer-smoke.sh
 ```
 
 During development, run the repository script directly:
@@ -50,6 +50,7 @@ During development, run the repository script directly:
 ```bash
 ./mqvhdl --version
 ./mqvhdl help
+./mqvhdl                 # opens the TUI in an interactive terminal
 ```
 
 You do not need to install your development copy system-wide.
@@ -62,15 +63,19 @@ Before submitting a change, run the checks relevant to it.
 
 ```bash
 bash -n mqvhdl
+bash -n libexec/mqvhdl/engine
+for file in libexec/mqvhdl/modules/*.sh; do bash -n "$file"; done
 bash -n install.sh
 bash -n packaging/PKGBUILD
 bash -n tests/ci-smoke.sh
+bash -n tests/v05-regression.sh
+bash -n tests/installer-smoke.sh
 ```
 
 ### 2. ShellCheck
 
 ```bash
-shellcheck --severity=error mqvhdl install.sh tests/ci-smoke.sh
+shellcheck --severity=error mqvhdl libexec/mqvhdl/engine libexec/mqvhdl/modules/*.sh install.sh tests/ci-smoke.sh tests/v05-regression.sh tests/installer-smoke.sh
 ```
 
 The CI workflow currently treats ShellCheck errors as failures. Please fix
@@ -92,6 +97,8 @@ With GHDL and Python 3 installed, run:
 
 ```bash
 bash tests/ci-smoke.sh
+bash tests/v05-regression.sh
+bash tests/installer-smoke.sh
 ```
 
 The smoke test creates a temporary project outside the repository, exercises
@@ -99,7 +106,8 @@ the generators and architecture helpers, analyzes VHDL, simulates a
 self-checking AND gate, creates and inspects a waveform/session, and runs a
 batch regression. It deletes its temporary project on exit.
 
-The test is intentionally headless: it does not launch GTKWave or TwinWave.
+The GHDL smoke test is intentionally headless: it does not launch GTKWave or TwinWave.
+All test scripts run directly from the checkout; the installer test uses a temporary prefix, so do not install the development copy to your system to test it.
 
 ### 5. Test a real project manually
 

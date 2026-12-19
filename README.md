@@ -2,28 +2,34 @@
 
 A lightweight VHDL development workflow built around [GHDL](https://github.com/ghdl/ghdl) and [GTKWave](https://gtkwave.sourceforge.net/).
 
-`mqvhdl` provides project initialization, dependency-aware builds, simulation, HDL code generation, automated regression runs, and waveform management from the command line.
+`mqvhdl` provides project initialization, dependency-aware builds, simulation, HDL code generation, automated regression runs, and waveform management through a keyboard-first TUI and a complete command-line interface.
 
-Builds are **dependency-ordered** and **cached**: only the files a testbench actually needs are analyzed, and only when something changed. Version 0.4.0 adds design-unit generators, DUT-aware testbench scaffolding, regression automation, and a managed waveform library.
+Builds are **dependency-ordered** and **cached**: only the files a testbench actually needs are analyzed, and only when something changed. Version 0.5.0 adds an integrated terminal interface, modular packaging, improved generators, and expanded project documentation.
 
-## Status
+## Release status
 
-Early development.
+Current release: **v0.5.0**
 
-Current release: **v0.4.0**
+**Documentation:** [mqvhdl documentation](https://mquency.github.io/mqvhdl/) · [Repository](https://github.com/Mquency/mqvhdl)
 
 ## Requirements
 
 * Bash 4.2 or newer
 * GHDL
-* Python 3 (used by the `generate` and `add` commands)
+* Python 3 (TUI and code-generation helpers)
 * GTKWave (for waveform viewing)
 * `twinwave` (optional; used by `mqvhdl wave compare`, usually shipped with GTKWave)
 * `sha256sum` or `shasum` (used by the build cache)
 
+## Start mqvhdl
+
+Run `mqvhdl` without arguments inside a terminal to open the interactive workspace. Use the arrow keys or `j`/`k` to move, Enter to select, `g` for generators, `b` for builds, `r` for simulation, `t` for regression, `w` for waveforms, `s` for settings, `?` for key help, and `q` to leave the interface. The TUI calls the same command engine as the CLI, so both interfaces share project files, generators, builds, simulations, and waveform management.
+
+Every CLI command remains available. Use `mqvhdl --help` or `mqvhdl <command> --help` for command reference. When standard input or output is not a terminal, invoking `mqvhdl` without arguments prints command help.
+
 ## Installation
 
-`mqvhdl` is a single Bash script with no compilation step: installing it means putting one executable file named `mqvhdl` into a directory on your `PATH`.
+`mqvhdl` is a small package containing a Bash command engine and a Python standard-library TUI. The installer places the `mqvhdl` launcher on your `PATH` and its runtime modules under the selected prefix.
 
 ### 1. Install the dependencies
 
@@ -43,7 +49,7 @@ Notes:
 * **macOS** ships `/bin/bash` 3.2, but `mqvhdl` requires Bash ≥ 4.2 — install `bash` with Homebrew (included above) and make sure Homebrew's `bin` directory precedes `/bin` in `PATH`.
 * `sha256sum` or `shasum` is required by the build cache; both are present on virtually every system.
 * GTKWave is needed to open waveform captures. You can still simulate and create captures without opening GTKWave by using `mqvhdl run --no-open` (or setting `wave_open=no`). `mqvhdl run --no-wave` disables waveform generation entirely.
-* Python 3 is only needed for `mqvhdl generate` and `mqvhdl add`.
+* Python 3 is required for the interactive TUI and code generation. All Python components use the standard library.
 * `twinwave` is only needed for synchronized waveform comparison.
 
 ### 2. Install mqvhdl
@@ -54,12 +60,12 @@ Notes:
 curl -fsSL https://raw.githubusercontent.com/mquency/mqvhdl/HEAD/install.sh | bash
 ```
 
-The installer downloads the latest release, sanity-checks it (shebang + Bash syntax) before installing anything, installs `mqvhdl` to `~/.local/bin/mqvhdl` (user install, no root required), installs the supplied Bash and Zsh completion definitions, checks runtime dependencies, and warns you if the install directory is not on `PATH`.
+The installer downloads the complete source archive, validates the launcher, engine modules, TUI and manual page before installing anything, installs the launcher and runtime files under `~/.local`, installs Bash and Zsh completions, checks runtime dependencies, and warns you if the install directory is not on `PATH`.
 
 Pin a specific release:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/mquency/mqvhdl/HEAD/install.sh | bash -s -- --ref v0.4.0
+curl -fsSL https://raw.githubusercontent.com/mquency/mqvhdl/HEAD/install.sh | bash -s -- --ref v0.5.0
 ```
 
 **From a local clone**
@@ -73,19 +79,7 @@ sudo ./install.sh --system    # system-wide  → /usr/local/bin
 
 **Manual install**
 
-Because `mqvhdl` is one file, the manual route is equally valid:
-
-```bash
-mkdir -p ~/.local/bin
-curl -fsSL https://raw.githubusercontent.com/mquency/mqvhdl/HEAD/mqvhdl -o ~/.local/bin/mqvhdl
-chmod +x ~/.local/bin/mqvhdl
-```
-
-or, from a clone (also the line packagers use):
-
-```bash
-install -Dm755 mqvhdl ~/.local/bin/mqvhdl
-```
+Install the launcher and its modules together. The installer handles the correct layout; package maintainers can follow `packaging/PKGBUILD` as the reference.
 
 **Installer options**
 
@@ -96,7 +90,8 @@ install -Dm755 mqvhdl ~/.local/bin/mqvhdl
 | `--ref <ref>` | Install a specific tag or branch instead of the latest release |
 | `--add-path` | Add the install directory to your shell rc file when it is missing from `PATH` |
 | `--no-check-deps` | Skip the advisory dependency checks |
-| `--uninstall` | Remove `mqvhdl` and its installed shell completions |
+| `--sha256 <hex>` | Verify the downloaded source archive against its SHA-256 digest |
+| `--uninstall` | Remove the launcher, runtime modules, manual, docs and installed shell completions |
 
 **Package managers**
 
@@ -150,7 +145,7 @@ For a custom `--prefix`, replace `~/.local/share` with `<prefix>/share`. System 
 
 **Manual installation**
 
-If you installed only the `mqvhdl` executable manually, copy or source the files from `completions/` yourself. For Bash, source `completions/mqvhdl.bash`; for Zsh, install `completions/_mqvhdl` into a directory on `fpath`.
+If you installed the package manually, copy or source the files from `completions/` yourself. For Bash, source `completions/mqvhdl.bash`; for Zsh, install `completions/_mqvhdl` into a directory on `fpath`.
 
 ### 3. Make sure the install directory is on `PATH`
 
@@ -166,7 +161,7 @@ zsh users: append the same line to `~/.zshrc` instead. The installer detects thi
 ### 4. Verify
 
 ```bash
-mqvhdl --version      # → mqvhdl 0.4.0
+mqvhdl --version      # → mqvhdl 0.5.0
 mqvhdl help
 ghdl --version        # GHDL itself, as mqvhdl will use it
 ```
@@ -195,11 +190,8 @@ Existing projects need no migration; caches and lock files are versioned and inv
 curl -fsSL https://raw.githubusercontent.com/mquency/mqvhdl/HEAD/install.sh | bash -s -- --uninstall
 ```
 
-or simply delete the file:
-
-```bash
-rm ~/.local/bin/mqvhdl
-```
+Use the installer to remove the complete package, including its man page,
+documentation and shell completions.
 
 Per-project caches and outputs (`.mqvhdl_modules/`, `build/`, `mqvhdl.lock`) are not touched by the uninstaller — remove them from each project with `mqvhdl clean` if desired.
 
@@ -293,7 +285,7 @@ Unknown keys produce a warning; invalid values are an error. Changing any of `st
 
 All commands locate the project root by searching for `.mqvhdl` in the current directory and its parents, so they can be run from anywhere inside the project.
 
-Existing v0.3.0 projects remain compatible. The new waveform configuration keys (`wave_format`, `wave_open`, and `wave_keep`) receive defaults when they are absent; no manual project migration is required.
+Existing v0.4.0 and earlier projects remain compatible. The waveform configuration keys (`wave_format`, `wave_open`, and `wave_keep`) receive defaults when they are absent; no manual project migration is required.
 
 ## Commands
 
@@ -374,7 +366,7 @@ A typical build run:
 ✓ Analyzed 2, reused 1 (3 files).
 ```
 
-### Generate design units and testbenches (v0.4.0)
+### Generate design units and testbenches (v0.5.0)
 
 The `generate` command creates common VHDL boilerplate in the configured source or testbench directory. Generated files are not overwritten unless `--force` is supplied.
 
@@ -383,11 +375,10 @@ Generate an entity with ports and generics:
 ```bash
 mqvhdl generate entity counter \
   --generic WIDTH:positive:8 \
-  --port clk:in:std_logic \
-  --port rst_n:in:std_logic \
-  --port en:in:std_logic \
-  --port 'q:out:std_logic_vector(WIDTH-1 downto 0)'
+  --ports 'clk:in:std_logic;rst_n:in:std_logic;en:in:std_logic;q:out:std_logic_vector(WIDTH-1 downto 0)'
 ```
+
+The `--ports` alias accepts a semicolon-separated list, and `--port` remains repeatable for compatibility. Duplicate port and generic names are rejected before a file is written.
 
 Generate an architecture in a separate file (`src/counter_rtl.vhd` by default), or append it to the entity's source file:
 
@@ -531,7 +522,7 @@ mqvhdl test --no-wave --fail-fast
 
 ### Waveform management
 
-Version 0.4.0 adds a project-local waveform library. GHW is the default and preserves richer VHDL type information; VCD and FST are also supported.
+The project-local waveform library was introduced in v0.4.0. GHW is the default and preserves richer VHDL type information; VCD and FST are also supported.
 
 List captures, inspect metadata, or open a capture:
 
@@ -635,7 +626,7 @@ A file is **reused** only when all four still match. It is rebuilt when its own 
 
 * GHDL's own library files are kept in `.mqvhdl_modules/ghdl` (`--workdir`) and are wiped automatically when the GHDL version changes.
 * Elaborations are cached per testbench; with compiled GHDL backends the binary is copied to `build/bin/`. (The mcode backend produces no binary; `mqvhdl run` falls back to `ghdl -r`.)
-* Progress is saved after every file, so a failed build keeps the analysis work already done.
+* The cache index is written after a successful dependency closure. A failed analysis leaves the previous index intact, so the next run safely rechecks changed files without requiring `mqvhdl clean`.
 
 ### Lock file
 
@@ -666,7 +657,7 @@ mqvhdl build
 mqvhdl run --tb and_gate_tb
 ```
 
-The waveform is written to `build/wave/and_gate_tb.ghw` and opened with GTKWave (it can also be opened manually with `gtkwave build/wave/and_gate_tb.ghw`). In v0.4.0, the capture is also registered in the waveform index and can be managed with `mqvhdl wave list`.
+The waveform is written to `build/wave/and_gate_tb.ghw` and opened with GTKWave (it can also be opened manually with `gtkwave build/wave/and_gate_tb.ghw`). The capture is registered in the waveform index and can be managed with `mqvhdl wave list`.
 
 Even if the testbench sits on top of a chain of design units — `and_gate_tb → top_level → mid_level → and_gate` — `mqvhdl build` analyzes them in the correct order, and a second run rebuilds only the files that actually changed.
 
@@ -674,12 +665,13 @@ Even if the testbench sits on top of a chain of design units — `and_gate_tb �
 
 `mqvhdl` uses Git tags for releases.
 
-Current releases:
+Release history:
 
 * `v0.1.0` — Initial GHDL/GTKWave workflow
 * `v0.2.0` — Project initialization, configuration, entity discovery, and project-aware build/run workflow
 * `v0.3.0` — Dependency-ordered minimal builds, content-hash build cache, `build/` output tree, `mqvhdl.lock`, extended configuration, interactive testbench selection, colored output, and command timing
 * `v0.4.0` — HDL code generators, DUT-aware testbench scaffolding, architecture helpers, automated regression runs, GHW/VCD/FST capture formats, waveform indexing and retention, GHDL signal-selection profiles, reusable GTKWave sessions, TwinWave comparison, and Bash/Zsh tab completion
+* `v0.5.0` — Modular command engine, integrated keyboard-first TUI, multi-port entity generation, safer architecture context handling, improved cache performance, manual page, expanded documentation site, and package-aware installation
 
 ## License
 

@@ -2,8 +2,8 @@
 #
 # mqvhdl installer — https://github.com/mquency/mqvhdl
 #
-# Installs the mqvhdl executable (a single bash script) into a bin
-# directory on your PATH. Default target: ~/.local/bin (user install).
+# Installs the mqvhdl launcher and its runtime modules. Default target:
+# ~/.local/bin (user install), with modules under ~/.local/lib and share.
 #
 # Remote one-liner:
 #   curl -fsSL https://raw.githubusercontent.com/mquency/mqvhdl/HEAD/install.sh | bash -s --
@@ -36,6 +36,8 @@ UNINSTALL=0
 NO_CHECK_DEPS=0
 SUDO=""
 TMP_FILE=""
+TMP_DIR=""
+SOURCE_ROOT=""
 COMPLETION_TMP_DIR=""
 SOURCE_REF=""
 
@@ -67,8 +69,9 @@ usage() {
   cat <<HELP
 mqvhdl installer
 
-Installs the mqvhdl executable (a single bash script) into a bin
-directory on your PATH. Default target: $HOME/.local/bin (user install).
+  Installs the mqvhdl launcher and its runtime modules. Default target:
+  $HOME/.local/bin (user install), with modules under $HOME/.local/lib
+  and $HOME/.local/share.
 
 Usage:
   install.sh [options]
@@ -82,7 +85,7 @@ Options:
                       when it is not already on PATH
   --uninstall         Remove mqvhdl and its installed shell completions
   --no-check-deps     Skip the advisory dependency checks
-  --sha256 <hex>      Verify the downloaded file against this SHA-256
+  --sha256 <hex>      Verify the downloaded source archive against this SHA-256
   -h, --help          Show this help
 
 Environment overrides:
@@ -93,7 +96,7 @@ Environment overrides:
 
 Remote one-liners:
   curl -fsSL https://raw.githubusercontent.com/mquency/mqvhdl/HEAD/install.sh | bash -s --
-  curl -fsSL https://raw.githubusercontent.com/mquency/mqvhdl/HEAD/install.sh | bash -s -- --ref v0.4.0
+  curl -fsSL https://raw.githubusercontent.com/mquency/mqvhdl/HEAD/install.sh | bash -s -- --ref v0.5.0
 
 From a local clone:
   git clone https://github.com/mquency/mqvhdl && cd mqvhdl && ./install.sh
@@ -178,21 +181,20 @@ do_uninstall() {
   local removed=0 t
   local -a targets=(
     "$TARGET"
+    "$PREFIX/lib/mqvhdl"
+    "$PREFIX/share/mqvhdl"
+    "$PREFIX/share/man/man1/mqvhdl.1"
+    "$PREFIX/share/doc/mqvhdl"
+    "$PREFIX/share/licenses/mqvhdl"
     "$BASH_COMPLETION_TARGET"
     "$ZSH_COMPLETION_TARGET"
-    "$HOME/.local/bin/mqvhdl"
-    "$HOME/.local/share/bash-completion/completions/mqvhdl"
-    "$HOME/.local/share/zsh/site-functions/_mqvhdl"
-    "/usr/local/bin/mqvhdl"
-    "/usr/local/share/bash-completion/completions/mqvhdl"
-    "/usr/local/share/zsh/site-functions/_mqvhdl"
   )
   for t in "${targets[@]}"; do
     [[ -e "$t" ]] || continue
-    if rm -f "$t" 2>/dev/null; then
+    if { [[ -d "$t" ]] && rm -rf "$t" 2>/dev/null; } || { [[ ! -d "$t" ]] && rm -f "$t" 2>/dev/null; }; then
       success "Removed $t"
       removed=1
-    elif command_exists sudo && sudo rm -f "$t" 2>/dev/null; then
+    elif command_exists sudo && { [[ -d "$t" ]] && sudo rm -rf "$t" 2>/dev/null; } || { command_exists sudo && [[ ! -d "$t" ]] && sudo rm -f "$t" 2>/dev/null; }; then
       success "Removed $t (via sudo)"
       removed=1
     else
@@ -292,13 +294,11 @@ check_deps() {
     fi
   done
 
-  # Python is needed only by the v0.4.0 code-generation helpers.
-  # Keep installation possible without it so the core build/run workflow
-  # remains usable; the warning makes the affected commands clear.
+  # Python is required by the TUI and code-generation helpers.
   if command_exists python3; then
     success "python3 found (code generation available)"
   else
-    warn "python3 not found (needed for 'mqvhdl generate' and 'mqvhdl add')."
+    warn "python3 not found (needed for the TUI and 'mqvhdl generate'/'add')."
     missing=1
   fi
 
@@ -373,29 +373,34 @@ get_source() {
       warn "Ignoring --ref / MQVHDL_VERSION: installing from the local checkout."
     fi
     SRC_FILE="$f"
+    SOURCE_ROOT="$SCRIPT_DIR"
     SOURCE_REF="local"
     info "Source: local checkout ($f)"
   else
     if ! command_exists curl && ! command_exists wget; then
       die "Downloading mqvhdl requires curl or wget."
     fi
-    local effective url
+    local effective url archive_root
     effective="$(resolve_ref)"
     SOURCE_REF="$effective"
-    url="https://raw.githubusercontent.com/$REPO/$effective/mqvhdl"
+    url="https://github.com/$REPO/archive/$effective.tar.gz"
     TMP_FILE="$(mktemp)"
-    trap '[[ -z "${TMP_FILE:-}" ]] || rm -f "$TMP_FILE"; [[ -z "${COMPLETION_TMP_DIR:-}" ]] || rm -rf "$COMPLETION_TMP_DIR"' EXIT
-    info "Downloading mqvhdl (ref: $effective) from github.com/$REPO"
+    TMP_DIR="$(mktemp -d)"
+    trap '[[ -z "${TMP_FILE:-}" ]] || rm -f "$TMP_FILE"; [[ -z "${TMP_DIR:-}" ]] || rm -rf "$TMP_DIR"; [[ -z "${COMPLETION_TMP_DIR:-}" ]] || rm -rf "$COMPLETION_TMP_DIR"' EXIT
+    info "Downloading mqvhdl package (ref: $effective) from github.com/$REPO"
     if ! fetch "$url" "$TMP_FILE"; then
       die "Download failed: $url"
     fi
-    SRC_FILE="$TMP_FILE"
+    tar -xzf "$TMP_FILE" -C "$TMP_DIR" || die "Could not extract the mqvhdl source archive."
+    archive_root="$(find "$TMP_DIR" -mindepth 1 -maxdepth 1 -type d -print -quit)"
+    [[ -n "$archive_root" ]] || die "The downloaded archive is empty."
+    SOURCE_ROOT="$archive_root"
+    SRC_FILE="$SOURCE_ROOT/mqvhdl"
   fi
 }
 
 # ─────────────────────────────────────────────
-# Validation (never install something that is
-# not the mqvhdl script)
+# Validate the launcher and every required runtime module before installing.
 # ─────────────────────────────────────────────
 
 validate_source() {
@@ -410,16 +415,44 @@ validate_source() {
   if ! bash -n "$SRC_FILE" 2>/dev/null; then
     die "Refusing to install: syntax error in the mqvhdl script."
   fi
+  [[ -x "$SOURCE_ROOT/libexec/mqvhdl/engine" ]] || die "The package is missing libexec/mqvhdl/engine."
+  [[ -d "$SOURCE_ROOT/libexec/mqvhdl/modules" ]] || die "The package is missing libexec/mqvhdl/modules."
+  for module in core project parser cache commands generate wave help; do
+    [[ -s "$SOURCE_ROOT/libexec/mqvhdl/modules/$module.sh" ]] || die "The package is missing module $module.sh."
+  done
+  [[ -f "$SOURCE_ROOT/tui/main.py" ]] || die "The package is missing tui/main.py."
+  [[ -s "$SOURCE_ROOT/tui/mqvhdl/app.py" ]] || die "The package is missing the TUI application module."
+  [[ -s "$SOURCE_ROOT/man/mqvhdl.1" ]] || die "The package is missing the mqvhdl manual page."
+  [[ -d "$SOURCE_ROOT/docs" ]] || die "The package is missing the documentation site."
+  [[ -s "$SOURCE_ROOT/LICENSE" ]] || die "The package is missing LICENSE."
+  [[ -s "$SOURCE_ROOT/README.md" && -s "$SOURCE_ROOT/CHANGELOG.md" ]] || die "The package is missing its README or changelog."
+  if ! bash -n "$SOURCE_ROOT/libexec/mqvhdl/engine" 2>/dev/null; then
+    die "Refusing to install: syntax error in the mqvhdl engine."
+  fi
+  for module in core project parser cache commands generate wave help; do
+    if ! bash -n "$SOURCE_ROOT/libexec/mqvhdl/modules/$module.sh" 2>/dev/null; then
+      die "Refusing to install: syntax error in module $module.sh."
+    fi
+  done
+  command_exists python3 || die "Python 3 is required by the TUI and code-generation helpers."
+  python3 - "$SOURCE_ROOT/tui" <<'PY' || die "Refusing to install: invalid TUI Python source."
+from pathlib import Path
+import sys
+for path in Path(sys.argv[1]).rglob("*.py"):
+    compile(path.read_text(encoding="utf-8"), str(path), "exec")
+PY
 
   if [[ -n "$WANT_SHA" ]]; then
     local got want
+    local hash_target="$SRC_FILE"
+    [[ -z "$TMP_FILE" ]] || hash_target="$TMP_FILE"
     if ! command_exists sha256sum && ! command_exists shasum; then
       die "--sha256 was requested but neither sha256sum nor shasum is available."
     fi
     if command_exists sha256sum; then
-      got="$(sha256sum "$SRC_FILE" | cut -d' ' -f1)"
+      got="$(sha256sum "$hash_target" | cut -d' ' -f1)"
     else
-      got="$(shasum -a 256 "$SRC_FILE" | cut -d' ' -f1)"
+      got="$(shasum -a 256 "$hash_target" | cut -d' ' -f1)"
     fi
     want="$(printf '%s' "$WANT_SHA" | tr '[:upper:]' '[:lower:]')"
     if [[ "$got" != "$want" ]]; then
@@ -434,7 +467,12 @@ validate_source() {
 # ─────────────────────────────────────────────
 
 install_binary() {
-  if ! { mkdir -p "$BIN_DIR" 2>/dev/null && [[ -w "$BIN_DIR" ]]; }; then
+  if ! { mkdir -p "$BIN_DIR" "$PREFIX/lib/mqvhdl" "$PREFIX/share/mqvhdl" \
+         "$PREFIX/share/man/man1" "$PREFIX/share/doc/mqvhdl" \
+         "$PREFIX/share/licenses/mqvhdl" 2>/dev/null \
+         && [[ -w "$BIN_DIR" && -w "$PREFIX/lib/mqvhdl" && -w "$PREFIX/share/mqvhdl" \
+               && -w "$PREFIX/share/man/man1" && -w "$PREFIX/share/doc/mqvhdl" \
+               && -w "$PREFIX/share/licenses/mqvhdl" ]]; }; then
     if command_exists sudo; then
       SUDO="sudo"
       info "Using sudo to create/write $BIN_DIR"
@@ -452,8 +490,27 @@ install_binary() {
     info "Replacing existing installation: $TARGET"
   fi
 
-  $SUDO cp -f "$SRC_FILE" "$TARGET"
-  $SUDO chmod 0755 "$TARGET"
+  local lib_dir="$PREFIX/lib/mqvhdl" share_dir="$PREFIX/share/mqvhdl" py_file relative
+  $SUDO mkdir -p "$lib_dir" "$share_dir/tui" "$PREFIX/share/man/man1" "$PREFIX/share/doc/mqvhdl" "$PREFIX/share/licenses/mqvhdl"
+  $SUDO install -m 0755 "$SOURCE_ROOT/libexec/mqvhdl/engine" "$lib_dir/engine"
+  $SUDO rm -rf "$lib_dir/modules"
+  $SUDO mkdir -p "$lib_dir/modules"
+  $SUDO cp -R "$SOURCE_ROOT/libexec/mqvhdl/modules/." "$lib_dir/modules/"
+  $SUDO install -m 0644 "$SOURCE_ROOT/tui/main.py" "$share_dir/tui/main.py"
+  $SUDO rm -rf "$share_dir/tui/mqvhdl"
+  $SUDO mkdir -p "$share_dir/tui/mqvhdl"
+  while IFS= read -r -d '' py_file; do
+    relative="${py_file#"$SOURCE_ROOT/tui/"}"
+    $SUDO mkdir -p "$(dirname -- "$share_dir/tui/$relative")"
+    $SUDO install -m 0644 "$py_file" "$share_dir/tui/$relative"
+  done < <(find "$SOURCE_ROOT/tui" -type f -name '*.py' -print0)
+  $SUDO install -m 0644 "$SOURCE_ROOT/man/mqvhdl.1" "$PREFIX/share/man/man1/mqvhdl.1"
+  $SUDO rm -rf "$PREFIX/share/doc/mqvhdl/docs"
+  $SUDO cp -R "$SOURCE_ROOT/docs/." "$PREFIX/share/doc/mqvhdl/"
+  $SUDO install -m 0644 "$SOURCE_ROOT/README.md" "$PREFIX/share/doc/mqvhdl/README.md"
+  $SUDO install -m 0644 "$SOURCE_ROOT/CHANGELOG.md" "$PREFIX/share/doc/mqvhdl/CHANGELOG.md"
+  $SUDO install -m 0644 "$SOURCE_ROOT/LICENSE" "$PREFIX/share/licenses/mqvhdl/LICENSE"
+  $SUDO install -m 0755 "$SRC_FILE" "$TARGET"
 }
 
 # ─────────────────────────────────────────────
@@ -602,11 +659,11 @@ final_notes() {
     printf '  %s\n' "source   : github.com/$REPO"
   fi
   echo
-  hint "Getting started : mqvhdl init   (then mqvhdl help)"
+  hint "Getting started : run 'mqvhdl' for the TUI, or 'mqvhdl init' for a new project"
   hint "Bash completion : installed in $BASH_COMPLETION_TARGET (requires bash-completion)"
   hint "Zsh completion  : add '${ZSH_COMPLETION_TARGET%/*}' to fpath before compinit if needed"
   hint "Upgrade         : re-run this installer (optionally with --ref <tag>)"
-  hint "Uninstall       : this installer with --uninstall, or delete the file above"
+  hint "Uninstall       : re-run this installer with --uninstall"
   echo
 }
 
@@ -630,6 +687,7 @@ main() {
   install_binary
   install_completions
   if [[ -n "$TMP_FILE" ]]; then rm -f "$TMP_FILE"; TMP_FILE=""; fi
+  if [[ -n "$TMP_DIR" ]]; then rm -rf "$TMP_DIR"; TMP_DIR=""; fi
   ensure_path
   final_notes
 }

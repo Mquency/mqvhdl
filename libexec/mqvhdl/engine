@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+#
+# mqvhdl — a lightweight VHDL project workflow tool built around GHDL and GTKWave
+#
+# Author   : mquency
+# Version  : 0.5.0
+# License  : MIT
+#
+# v0.3.0:
+#   * dependency-ordered builds (entity/package/component graph)
+#   * minimal build scope: only what the selected testbench(es) need
+#   * content-hash cache that also invalidates on GHDL version or
+#     analysis-option changes (e.g. std)
+#   * build/ output tree (waveforms, elaborated binaries)
+#   * mqvhdl.lock — generated lock file of the last successful build
+#   * richer .mqvhdl configuration (std, ieee, relaxed, fexplicit)
+#   * interactive testbench menu, colorful output, command timing
+# v0.4.0:
+#   * VHDL entity, architecture, package and DUT-aware testbench generators
+#   * safe code insertion into generated architecture regions
+#   * batch regression runner with per-test logs and a result report
+#   * GHW/VCD/FST capture, GHDL signal profiles and GTKWave sessions
+#   * waveform listing, inspection and retention management
+# v0.5.0:
+#   * modular Bash command engine and integrated Python curses TUI
+#   * multi-port CLI syntax and safer architecture context extraction
+#   * cache-index pruning and lower-overhead hashing/persistence
+#   * expanded documentation, man page and package-aware installation
+
+set -e
+
+VERSION="0.5.0"
+
+CONFIG_FILE=".mqvhdl"
+LOCK_FILE="mqvhdl.lock"
+
+CACHE_DIR=".mqvhdl_modules"
+CACHE_META="$CACHE_DIR/meta"
+CACHE_GHDL="$CACHE_DIR/ghdl"
+CACHE_INDEX="$CACHE_META/index"
+CACHE_GHDLVER="$CACHE_META/ghdl.version"
+CACHE_LOCK="$CACHE_DIR/lock"
+
+BUILD_DIR="build"
+BUILD_BIN="$BUILD_DIR/bin"
+BUILD_WAVE="$BUILD_DIR/wave"
+BUILD_WAVE_OPTIONS="$BUILD_WAVE/options"
+BUILD_WAVE_SESSIONS="$BUILD_WAVE/sessions"
+BUILD_LOG="$BUILD_DIR/logs"
+BUILD_REGRESSION="$BUILD_DIR/regression"
+
+VALID_STD="87 93 00 02 08 19"
+VALID_IEEE="standard synopsys none"
+VALID_WAVE_FORMATS="ghw vcd fst"
+SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || printf '%s' "${BASH_SOURCE[0]}")"
+
+
+# Load the modular command implementation relative to this engine file.
+ENGINE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+for module in core project parser cache commands generate wave help; do
+  # shellcheck source=/dev/null
+  source "$ENGINE_DIR/modules/$module.sh"
+done

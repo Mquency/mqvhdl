@@ -25,19 +25,24 @@ begin
         a <= '0';
         b <= '0';
         wait for 1 ns;
+        assert y = '0' report "AND(0,0) should be 0" severity failure;
 
         a <= '0';
         b <= '1';
         wait for 1 ns;
+        assert y = '0' report "AND(0,1) should be 0" severity failure;
 
         a <= '1';
         b <= '0';
         wait for 1 ns;
+        assert y = '0' report "AND(1,0) should be 0" severity failure;
 
         a <= '1';
         b <= '1';
         wait for 1 ns;
+        assert y = '1' report "AND(1,1) should be 1" severity failure;
 
+        report "and_gate_new passed" severity note;
         wait;
 
     end process;

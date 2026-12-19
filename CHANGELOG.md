@@ -5,11 +5,34 @@ All notable changes to **mqvhdl** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.5.0] - 2026-12-19
 
 ### Added
 
-- _Nothing yet._
+- Keyboard-first TUI launched directly by running `mqvhdl` without arguments; the CLI remains available through the same command.
+- Modular Bash command engine split into focused runtime modules, with a Python standard-library curses interface.
+- `--ports` semicolon-separated entity port syntax, while preserving repeatable `--port` compatibility.
+- A `mqvhdl.1` manual page and a GitHub Pages documentation site under `docs/`.
+- A dedicated v0.5.0 regression fixture covering multi-port generation, architecture append and build-cache recovery.
+- Installer and package-manager support for the complete launcher, engine, module and TUI layout.
+
+### Improved
+
+- Architecture generation now copies only the context-clause block belonging to the selected entity.
+- Entity generation rejects duplicate port and generic names before creating a file.
+- Build-cache hashing avoids an extra `cut` process per file, and cache-index writes happen once after successful analysis instead of once per changed file.
+- Deleted source-file entries are pruned from the build-cache index.
+- The development smoke tests execute the checkout directly and do not install mqvhdl.
+
+### Fixed
+
+- Context clauses belonging to earlier design units in a multi-entity source file no longer leak into an appended architecture.
+- Corrected cache-index persistence so a failed analysis cannot persist a partially updated index.
+
+### Notes
+
+- Running `mqvhdl` without arguments requires an interactive terminal and Python 3. Non-interactive invocations print CLI help.
+- The Arch Linux and Homebrew packages use the checksummed `mqvhdl-0.5.0.tar.gz` asset attached to the GitHub release.
 
 ## [0.4.0] - 2026-11-03
 
@@ -68,7 +91,7 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 - Initial GHDL and GTKWave command-line workflow.
 
-[Unreleased]: https://github.com/mquency/mqvhdl/compare/v0.4.0...HEAD
+[0.5.0]: https://github.com/mquency/mqvhdl/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/mquency/mqvhdl/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/mquency/mqvhdl/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/mquency/mqvhdl/compare/v0.1.0...v0.2.0

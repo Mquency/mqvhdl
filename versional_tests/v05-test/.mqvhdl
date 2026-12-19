@@ -1,0 +1,10 @@
+# mqvhdl v0.5.0 regression fixture
+source_dir=src
+testbench_dir=tb
+std=08
+ieee=standard
+relaxed=no
+fexplicit=no
+wave_format=ghw
+wave_open=no
+wave_keep=5
